@@ -1,0 +1,22 @@
+name: smart-elevator-system
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: smart-elevator-system-dev:latest
+    container_name: smart-elevator-dev
+    working_dir: /workspace
+    ports:
+      - "8001:8000"
+    volumes:
+      - .:/workspace
+    stdin_open: true
+    tty: true
+    command: sleep infinity
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+      - UV_PROJECT_ENVIRONMENT=/opt/uv/venv
+      - UV_LINK_MODE=copy
