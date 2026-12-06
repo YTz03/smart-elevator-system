@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Elevator — 3D Simulation</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="brand-dot"></span>
+        <h1 id="title">Smart Elevator — 3D Simulation</h1>
+        <span class="status-pill" id="status">Booting...</span>
+      </div>
+      <div class="mode-tabs" role="tablist">
+        <button id="modeSimBtn" class="mode-tab active" type="button">Simulate</button>
+        <button id="modeReplayBtn" class="mode-tab" type="button">Replay output.csv</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <!-- Simulate Mode -->
+        <div id="simulatePane" class="pane-col">
+          <div class="subtabs">
+            <button id="tabSetupBtn" class="subtab active" type="button">Setup</button>
+            <button id="tabLiveBtn" class="subtab" type="button">Live Log</button>
+            <button id="tabCompareBtn" class="subtab" type="button">Compare</button>
+          </div>
+
+          <div class="sidebar-body">
+            <!-- Setup Tab -->
+            <div id="panelSetup">
+              <div class="section-head">
+                <span>Algorithms</span>
+                <div class="btn-group">
+                  <button id="presetSmartBtn" class="secondary small" type="button">Smart DD Only</button>
+                  <button id="presetAllBtn" class="secondary small" type="button">Compare All</button>
+                </div>
+              </div>
+              <div id="algoCheckboxes" class="algo-list"></div>
+
+              <div class="section-head">
+                <span>Workload</span>
+              </div>
+              <div class="workload-card">
+                <div class="grid-2">
+                  <label class="field">Requests (blank = auto) <input id="gNumReq" type="number" min="0" step="1" /></label>
+                  <label class="field">Duration (s) <input id="gDuration" type="number" min="1" step="1" /></label>
+                  <label class="field">Arrival Mode
+                    <select id="gArrivalMode">
+                      <option value="uniform">uniform</option>
+                      <option value="poisson">poisson</option>
+                    </select>
+                  </label>
+                  <label class="field">Avg Person Weight (kg) <input id="bAvgWeight" type="number" min="10" step="5" /></label>
+                </div>
+                <div class="csv-pill-row">
+                  <span id="reqCsvStatus">Using generated workload</span>
+                  <div class="btn-group">
+                    <input id="reqCsvFile" type="file" accept=".csv,text/csv" class="hidden" />
+                    <button id="importReqCsvBtn" class="secondary small" type="button">Import requests.csv</button>
+                    <button id="clearReqCsvBtn" class="secondary small hidden" type="button">Clear</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="section-head">
+                <span>Building</span>
+                <div class="btn-group">
+                  <input id="cfgJsonFile" type="file" accept=".json,application/json" class="hidden" />
+                  <button id="importCfgBtn" class="secondary small" type="button">Import .json</button>
+                  <button id="resetPresetBtn" class="secondary small" type="button">Reset Ariel Tower</button>
+                </div>
+              </div>
+              <details class="card-box" id="buildingDetails">
+                <summary>
+                  <span id="buildingSummaryTitle">Ariel Tower</span>
+                  <span class="summary-sub" id="buildingSummaryMeta">Floors -2..20 • Seed 42</span>
+                </summary>
+                <div class="card-inner grid-2">
+                  <label class="field">Building Name <input id="bName" type="text" /></label>
+                  <label class="field">Random Seed <input id="bSeed" type="number" step="1" /></label>
+                  <label class="field">Min Floor <input id="bMin" type="number" step="1" /></label>
+                  <label class="field">Max Floor <input id="bMax" type="number" step="1" /></label>
+                  <label class="field">Building Type
+                    <select id="bType">
+                      <option value="office">office</option>
+                      <option value="residential">residential</option>
+                      <option value="hotel">hotel</option>
+                      <option value="hospital">hospital</option>
+                      <option value="mixed">mixed</option>
+                    </select>
+                  </label>
+                  <label class="field">Lobby Floor <input id="bLobby" type="number" step="1" /></label>
+                  <label class="field">Occupants <input id="bOccupants" type="number" min="0" step="1" /></label>
+                  <label class="field">Address <input id="bAddress" type="text" /></label>
+                </div>
+              </details>
+
+              <div class="section-head">
+                <span>Elevators (<span id="elevCountLabel">0</span>)</span>
+                <button id="addElevBtn" class="secondary small" type="button">+ Add Elevator</button>
+              </div>
+              <div id="elevList"></div>
+
+              <details class="card-box" id="remoteDrawer">
+                <summary>
+                  <span>Remote Allocators (Classmate / ESP32)</span>
+                  <span class="summary-sub" id="remoteCountLabel">0 added</span>
+                </summary>
+                <div class="card-inner">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <span style="font-size:0.73rem;color:var(--muted);">Compare any external HTTP allocator</span>
+                    <button id="addRemoteBtn" class="secondary small" type="button">+ Add URL</button>
+                  </div>
+                  <div id="remoteList"></div>
+                </div>
+              </details>
+            </div>
+
+            <!-- Live Log Tab -->
+            <div id="panelLive" class="hidden">
+              <div class="section-head"><span>Elevator Live Status</span></div>
+              <div id="planList"></div>
+              <div class="section-head"><span>Passenger Activity</span></div>
+              <div class="filter-row" id="reqFilters">
+                <button type="button" class="filter-chip active" data-filter="all">All</button>
+                <button type="button" class="filter-chip" data-filter="wait">Waiting</button>
+                <button type="button" class="filter-chip" data-filter="ride">Riding</button>
+                <button type="button" class="filter-chip" data-filter="done">Done</button>
+              </div>
+              <div id="reqLog"></div>
+            </div>
+
+            <!-- Compare Tab -->
+            <div id="panelCompare" class="hidden">
+              <div class="section-head">
+                <span>Comparison Breakdown</span>
+              </div>
+              <div id="compareDetail"></div>
+            </div>
+          </div>
+
+          <div class="sidebar-footer">
+            <div id="feedback" class="msg"></div>
+            <button id="applyBtn" class="primary-cta" type="button">Apply &amp; Simulate</button>
+          </div>
+        </div>
+
+        <!-- Replay Mode -->
+        <div id="replayPane" class="pane-col hidden">
+          <div class="sidebar-body">
+            <div class="section-head">
+              <span>1. Building Config (.json)</span>
+              <div class="btn-group">
+                <input id="replayCfgFile" type="file" accept=".json,application/json" class="hidden" />
+                <button id="importReplayCfgBtn" class="secondary small" type="button">Import .json</button>
+                <button id="useCurrentCfgBtn" class="secondary small" type="button">Use Current</button>
+              </div>
+            </div>
+            <textarea id="replayConfigInput" class="code-box" spellcheck="false" placeholder="Paste building config JSON..."></textarea>
+
+            <div class="section-head">
+              <span>2. Simulation Log (output.csv)</span>
+              <div class="btn-group">
+                <input id="replayCsvFile" type="file" accept=".csv,text/csv" class="hidden" />
+                <button id="importReplayCsvBtn" class="secondary small" type="button">Import .csv</button>
+              </div>
+            </div>
+            <textarea id="replayCsvInput" class="code-box" style="min-height:170px;" spellcheck="false" placeholder="request_id,time_s,src,dst,elevator_id,event,floor&#10;R1,1.0,0,5,E1,ASSIGN,0&#10;..."></textarea>
+          </div>
+
+          <div class="sidebar-footer">
+            <div id="replayFeedback" class="msg"></div>
+            <button id="runReplayBtn" class="primary-cta" type="button">Validate &amp; Replay</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right / Main 3D Stage -->
+      <section class="stage-col">
+        <div class="playback-bar">
+          <button id="toggle" type="button">Pause</button>
+          <button id="reset" class="secondary" type="button">Reset</button>
+          <label style="font-size:0.76rem;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+            Speed
+            <select id="speedSelect" class="compact-select" style="width:auto;">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="4">4x</option>
+              <option value="8">8x</option>
+            </select>
+          </label>
+          <input id="scrubber" type="range" min="0" max="10" step="0.1" value="0" />
+          <span class="clock-readout"><span id="clock">t = 0.0s</span> / <span id="maxTimeLabel">10.0s</span></span>
+        </div>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="sim"></canvas>
+          <div class="canvas-overlay-top">
+            <button id="resetCamBtn" class="secondary small" type="button">Reset View</button>
+          </div>
+          <div class="canvas-legend">
+            <span class="legend-item"><span class="dot" style="background:#fbbf24;"></span>Waiting</span>
+            <span class="legend-item"><span class="dot" style="background:#34d399;"></span>Boarding</span>
+            <span class="legend-item"><span class="dot" style="background:#ffffff;"></span>Riding</span>
+            <span class="legend-item"><span class="dot" style="background:#a78bfa;"></span>Exiting</span>
+            <span class="legend-item"><span class="dot" style="background:#38bdf8;"></span>Lobby</span>
+            <span class="legend-item">* Express Stops</span>
+          </div>
+          <div class="canvas-hint">Drag to rotate • Scroll to zoom</div>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metrics-head">
+            <strong style="font-size:0.8rem;color:var(--accent-hover);">Results Summary (Primary: Avg Total = DROPOFF - ASSIGN)</strong>
+            <div id="csvExportBar" class="btn-group"></div>
+          </div>
+          <div id="metricsList" class="metrics-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/renderer3d.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
