@@ -1,66 +1,97 @@
 # Engineering Design Document (EDD)
+## Smart Elevator System
 
-## 1. Plain-English Overview
-
-This document explains how the contract validator, JSON API bridge, seeded people generator, kinematics simulator (`BasicSimulator`), algorithm registry, and 3D GUI server are built internally.
-
----
-
-## 2. How the Simulator (`BasicSimulator`) Is Built
-
-Located in [src/smart_elevator/simulator/engine.py](../src/smart_elevator/simulator/engine.py):
-
-1. **Kinematics (`travel_time_s`):** Computes exact travel time in floors/s using symmetric constant acceleration (`acceleration_floors_per_s2`) up to `max_speed_floors_per_s`, cruise at max speed, and symmetric deceleration.
-2. **Seeded Base-Stat Randomness (`random.Random(config.seed)`):**
-   - `door_open_s` / `door_close_s`: base duration scaled by seeded Gaussian jitter (`σ = 0.08`, clamped `>= 0.5 × base`).
-   - `boarding_time_s`: seeded Normal(`mean`, `std`) clamped at `min` — sampled for **every** entering (`PICKUP`) and exiting (`DROPOFF`) passenger.
-   - `travel_time_s`: base kinematics scaled by subtle seeded jitter (`σ = 0.03`, clamped `>= 0.9 × base`).
-   - `avg_person_weight_kg`: each passenger's weight is sampled uniformly within **±50%** (`[0.5, 1.5] × avg_person_weight_kg`).
-3. **JSON API Allocation Pass:** Sends `SimulationConfig` once via `configure_json`, pushes `ElevatorState` JSON telemetry before each request via `update_state_json`, and dispatches each `Request` via `allocate_json` (re-validating every `Response`).
-4. **Stop Execution & Capacity-Limited Group Boarding:**
-   - When an elevator opens its doors at `cur_floor`, **all** onboard passengers with `dst == cur_floor` exit first (`alight_total_s = Σ _sample_boarding_s`).
-   - Next, **all** waiting passengers assigned to that elevator at `cur_floor` (`req.time_s <= arrival_open_t`) try to board together up to both `max_persons` and `max_weight_kg` (`board_total_s = Σ _sample_boarding_s`). Anyone who doesn't fit remains waiting for the next visit.
-   - Departure time is `arrival_open_t + alight_total_s + board_total_s + door_close_s`.
+**Version:** 2.0  
+**Status:** Verified Implementation  
+**Related Docs:** [SDD.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/SDD.md) | [CONTRACT.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/CONTRACT.md) | [ALGORITHM.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/ALGORITHM.md)
 
 ---
 
-## 3. How the 3D Multi-Algorithm GUI Is Built
+## 1. End-to-End Execution Pipeline
 
-Located in [src/smart_elevator/gui/server.py](../src/smart_elevator/gui/server.py):
-
-- **HTTP Endpoints:** `GET /` (self-contained HTML5 3D canvas + Building/Elevator stats UI), `GET /api/state`, and `POST /api/simulate?horizon_s=...&avg_weight_kg=...` (validates `SimulationConfig` JSON, runs all algorithms in `algorithms/`, returns 200 or 400).
-- **3D Rendering:** Pure HTML5 `<canvas>` perspective projection with drag-to-orbit and scroll-to-zoom, rendering one transparent glass building per discovered algorithm side-by-side.
-- **Stop Grouping & Door Sync (`buildElevatorStops` / `elevatorMotionState`):**
-  - Groups simultaneous `(floor, time_s)` events into a single stop (per `CONTRACT.md` §12), holding doors open for `paxCount × boarding_mean_s`.
-  - Elevators stay stationary while idle (`t <= moveStartT`), stop completely before opening doors, close doors completely before moving, and pause automatically when all algorithms finish (`Replay` button).
-
----
-
-## 4. Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    participant UI as Browser (localhost:8001)
-    participant Srv as GUI Server
-    participant Reg as discover_algorithms()
-    participant Sim as BasicSimulator
-    participant Bridge as JsonAllocatorBridge
-    participant Algo as Algorithm Plugin
-
-    UI->>Srv: POST /api/simulate (SimulationConfig JSON)
-    Srv->>Srv: parse_simulation_config() + generate_people_requests()
-    Srv->>Reg: discover_algorithms("algorithms/")
-    loop For each discovered algorithm
-        Srv->>Sim: BasicSimulator(config, bridge, avg_weight_kg).run(requests)
-        Sim->>Bridge: configure_json(config)
-        Bridge->>Algo: configure(config)
-        loop For each Request
-            Sim->>Bridge: update_state_json(state) & allocate_json(req)
-            Bridge->>Algo: update_state(state) & allocate(req)
-            Algo-->>Bridge: Response
-            Bridge-->>Sim: Validated Response JSON
-        end
-        Sim-->>Srv: list[OutputCsvRow]
-    end
-    Srv-->>UI: 200 OK (all runs for side-by-side 3D rendering)
 ```
+BuildingConfig + GeneratorOptions
+        │
+        ▼
+[1] Generator (seed, uniform/poisson, lobby_ratio) ──► RequestsPayload (Rule 6 guaranteed)
+        │
+        ▼
+[2] Simulator Engine (Event Priority Queue + Kinematics + LOOK Car State Machine)
+        │    ▲
+        │    ├── init(BuildingConfig, initial_states)
+        │    ├── update_state(timestamp_s, list[ElevatorState])   [online state push]
+        │    └── allocate(PassengerRequest) ──► elevator_id     [Rule 8 validated]
+        ▼
+    AllocatorProtocol
+     ├── In-Process: SmartDestinationDispatchAllocator ("smart_dd") / FCFS / SCAN
+     └── Remote HTTP: RemoteAllocatorClient ──► POST /api/v1/{init,update_state,allocate}
+        │
+        ▼
+[3] OutputEventRow[] + SimulationMetrics + CSV Export / 3D Replay
+```
+
+---
+
+## 2. Kinematic & Car State Machine Details
+
+### 2.1 Continuous Travel Profile (`simulator/kinematics.py`)
+Given travel distance $d = |z_{\text{target}} - z_{\text{start}}|$, `max_speed` ($v_{\max}$), `acceleration` ($a$), and `deceleration` ($b$):
+- **Threshold distance:** $d_{\text{full}} = \frac{v_{\max}^2}{2a} + \frac{v_{\max}^2}{2b}$.
+- **Trapezoidal profile** ($d \ge d_{\text{full}}$): accelerates to $v_{\max}$, cruises at $v_{\max}$, and decelerates to rest.
+- **Triangular profile** ($d < d_{\text{full}}$): reaches peak speed $v_{\text{peak}} = \sqrt{\frac{2 d a b}{a + b}} < v_{\max}$ before immediately decelerating.
+- `position_at_time(t)` analytically computes vertical position $z(t)$ at any timestamp $t$, allowing mid-transit `update_state` snapshots to report the exact nearest building floor even for express cars skipping intermediate floors.
+
+### 2.2 Door & Boarding Lifecycle (`simulator/car.py`)
+1. Car arrives at target floor $\rightarrow$ transitions `closed` $\rightarrow$ `opening` (`door_open_time_s`).
+2. Doors reach `open`:
+   - Alighting passengers exit (`dropoff` event logged).
+   - Waiting passengers for this floor/direction attempt to board up to `max_persons` and `max_weight_kg` (with an empty-car heavy guard so a single passenger heavier than `max_weight_kg` can still ride alone rather than deadlocking).
+   - Boarding duration per stop uses `boarding_time.min_s` / `mean_s`.
+   - Passengers left behind due to full capacity are re-queued for reallocation (`retry_count` guarded by a safety cap).
+3. Doors transition `open` $\rightarrow$ `closing` (`door_close_time_s`). Late-arriving passengers at the source floor while doors are `opening` or `closing` are handled deterministically without violating door/capacity invariants.
+
+---
+
+## 3. Sequence Diagram: Online Simulation Step
+
+```
+SimulatorEngine          CarStateMachine          AllocatorProtocol / API
+      │                         │                            │
+      ├── init(building, cars) ─┼───────────────────────────►│
+      │                         │                            │
+      │  [Request Arrival @ t]  │                            │
+      ├── update_state(t, cars) ┼───────────────────────────►│
+      ├── allocate(request) ────┼───────────────────────────►│
+      │◄─ elevator_id ──────────┼────────────────────────────┤
+      │                         │                            │
+      ├── assign_request() ────►│ (LOOK insert src & dst)    │
+      │                         ├── move (triangular/trap.)  │
+      │                         ├── doors opening -> open    │
+      │                         ├── pickup / capacity check  │
+      │                         ├── doors closing -> closed  │
+      │                         ├── move to dst -> dropoff   │
+      ▼                         ▼                            ▼
+```
+
+---
+
+## 4. API & Session Architecture (`src/smart_elevator/api/`)
+
+### 4.1 Endpoints Summary
+
+| Method & Path | Purpose |
+|---|---|
+| `GET /api/v1/health` | Liveness check and active session count |
+| `GET /api/v1/meta/buildings` | Built-in building presets (`Ariel Tower`, `2-Car Shuttle`, etc.) |
+| `GET /api/v1/meta/algorithms` | Discovered allocators from `AlgorithmRegistry` (`smart_dd`, `fcfs`, `scan`, plugins) |
+| `POST /api/v1/init` | Initialize a stateful allocator session (`session_id`, `algorithm`, `building`, `initial_states`) |
+| `POST /api/v1/update_state` | Push live `ElevatorState[]` snapshot to an existing session |
+| `POST /api/v1/allocate` | Request an `elevator_id` decision for one `PassengerRequest` |
+| `POST /api/v1/validate` | Validate a `BuildingConfig` (Rules 1–5, 7) and optional `RequestsPayload` (Rule 6) |
+| `POST /api/v1/generate` | Generate deterministic `RequestsPayload` from `BuildingConfig` + `GeneratorOptions` |
+| `POST /api/v1/simulate` | Run local (`algorithm`) and/or remote (`remote_url`) simulation and return events + metrics |
+| `POST /api/v1/replay` | Validate uploaded `OutputEventRow[]` / `output.csv` and compute canonical `SimulationMetrics` |
+
+### 4.2 Error Handling & GUI Resilience
+- Contract validation errors return structured HTTP `422` / `400` responses; missing sessions return `404`.
+- The GUI translates Pydantic/Rule validation details into concise, human-readable inline messages (e.g., mismatched `initial_floor` vs floor range) so operators can fix edits without reading raw stack traces.

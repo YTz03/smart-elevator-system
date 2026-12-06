@@ -1,94 +1,71 @@
 # Software Requirements Specification (SRS)
+## Smart Elevator System
 
-## 1. Purpose, Goal & Problem Statement
-
-### Goal
-Design an end-to-end system for a smart elevator allocation system.
-
-### Problem Statement
-Given a multi-story building with a set of (smart) elevators, we would like to design a system for optimizing the allocation of an elevator upon a “call”. The allocation should be done in real time (online), and the overall objective function should minimize the overall waiting time (the time between calling an elevator and getting to the destination).
-
-### Core Features
-1. **Destination Dispatch Systems:** Instead of pressing an "up" or "down" button in the lobby (or any other floor), passengers select their target floor beforehand using a keypad, keycard, or mobile app. The system groups people going to the same or adjacent floors into the same elevator car, cutting down on unnecessary stops.
-2. **Sensors and Real-Time Monitoring:** Cabins are packed with sensors that track speed, position, weight load, vibrations, and door obstructions. This data ensures safe operation and feeds directly into the building's central control network.
-3. **AI and Traffic Algorithms:** Advanced software analyzes passenger patterns, rush-hour crowds, and peak traffic times to dynamically assign the best elevator car for every request.
+**Version:** 2.0  
+**Status:** Implemented & Verified (6 Components, 67/67 Tests Passing)  
+**Contract Reference:** [CONTRACT.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/CONTRACT.md) | [elevator-contract.schema.json](file:///Users/jonathantzfania/Desktop/smart-elevator-system/src/smart_elevator/contract/elevator-contract.schema.json)
 
 ---
 
-## 2. Functional Requirements
+## 1. Purpose & Scope
 
-| ID | Priority | Description |
-|---|---|---|
-| **FR-1** | Must | Parse and validate `SimulationConfig` JSON payloads against the Draft 2020-12 JSON Schema (`CONTRACT.md`), rejecting unknown keys (`additionalProperties: false`). |
-| **FR-2** | Must | Enforce all `CONTRACT.md` Section 13 semantic rules: unique elevator IDs, elevator floors subset of building floors, valid `initial_floor`, `max >= min`, `min <= mean`, `src != dst`, valid `lobby_floor`, and eligible elevator assignment. |
-| **FR-3** | Must | Provide a language/transport-agnostic JSON API bridge (`JsonAllocatorBridge`) enabling any compliant simulator to configure, send `ElevatorState` telemetry, and dispatch `Request` calls to any compliant allocator. |
-| **FR-4** | Must | Support destination-dispatch `Request` → `Response` allocation in real time, validating that the assigned elevator serves both `src` and `dst`. |
-| **FR-5** | Must | Emit contract-compliant `OutputCsvRow` events (`ASSIGN`, `PICKUP`, `DROPOFF`) for every served request so total time (`DROPOFF - ASSIGN`) can be computed. |
-| **FR-6** | Should | Simulate full elevator kinematics (acceleration, max speed, doors, stochastic boarding time) using the configured `seed`. *(Planned)* |
-| **FR-7** | Should | Implement an intelligent online allocation algorithm minimizing total waiting + travel time using live `ElevatorState` telemetry. *(Planned)* |
+The **Smart Elevator System** is an extensible, deterministic discrete-event elevator simulation, traffic generation, smart allocation, REST API, and 3D visualization platform. It implements and extends the JSON/HTTP & CSV interface defined in [CONTRACT.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/CONTRACT.md) across six decoupled components:
 
----
-
-## 3. Non-Functional Requirements
-
-| ID | Priority | Description |
-|---|---|---|
-| **NFR-1** | Must | **Interoperability:** Any allocator or simulator adhering to `CONTRACT.md` must plug into the system without code changes. |
-| **NFR-2** | Must | **Determinism:** Given the same `SimulationConfig` (including `seed`) and `requests.csv`, simulation runs must be reproducible. |
-| **NFR-3** | Must | **Environment Portability:** All code and tests must run cleanly in Python 3.12 inside the Docker dev container (`smart-elevator-dev`). |
-| **NFR-4** | Must | **Fail-Fast Validation:** Invalid JSON payloads or protocol misuse (e.g., allocating before configuring) must raise explicit domain exceptions (`ContractValidationError`, `AllocationError`). |
+1. **`contract`** (`src/smart_elevator/contract/`) — Canonical Pydantic v2 data models, JSON Schema validation, 8 semantic invariant rules, deterministic CSV I/O, and aggregate performance metrics.
+2. **`generator`** (`src/smart_elevator/generator/`) — Seeded synthetic passenger traffic generator supporting `uniform` and `poisson` arrival modes with lobby weighting and Rule 6 guarantees.
+3. **`simulator`** (`src/smart_elevator/simulator/`) — Continuous kinematics engine (`trapezoidal` and `triangular` velocity profiles), LOOK car routing, door state machine, capacity enforcement, and retry handling.
+4. **`allocator`** (`src/smart_elevator/allocator/`) — Pluggable allocator interface (`BaseAllocator`), built-in `smart_dd` (Smart Destination Dispatch), `fcfs`, and `scan` algorithms, drop-in algorithm auto-discovery, and benchmarking CLI.
+5. **`api`** (`src/smart_elevator/api/`) — FastAPI REST server providing session-isolated allocator endpoints (`/api/v1/init`, `/update_state`, `/allocate`), simulation/comparison endpoints, replay validation, and `RemoteAllocatorClient`.
+6. **`gui`** (`src/smart_elevator/gui/`) — Zero-CDN FastAPI-served 3D WebGL/Canvas dashboard for configuring buildings, running/comparing allocators side-by-side, replaying output CSVs, and inspecting telemetry.
 
 ---
 
-## 4. External Interface Requirements
+## 2. System Stakeholders & Operating Environment
 
-| ID | Interface | Format |
-|---|---|---|
-| **EIR-1** | Configuration Input | `SimulationConfig` JSON conforming to `elevator-contract.schema.json` |
-| **EIR-2** | Live Telemetry | `ElevatorState` JSON (`elevator_id`, `time_s`, `floor`, `queue`, optional `persons`, `load_kg`) |
-| **EIR-3** | Call & Assignment | `Request` JSON (`request_id`, `time_s`, `src`, `dst`) ↔ `Response` JSON (`request_id`, `elevator_id`) |
-| **EIR-4** | Batch I/O | `requests.csv` (`request_id,time_s,src,dst`) and `output.csv` (`request_id,time_s,src,dst,elevator_id,event,floor`) |
-
----
-
-## 5. Use Cases
-
-### UC-01: Configure Simulation & Allocator
-- **Preconditions:** A valid `SimulationConfig` JSON file exists.
-- **Main Flow:** Simulator sends `SimulationConfig` JSON to `JsonAllocatorBridge.configure_json()` → bridge validates schema & Section 13 rules → allocator initializes internal building/elevator state.
-- **Alternative / Error Flow:** Invalid JSON or rule violation → raises `ContractValidationError`; allocator remains unconfigured.
-
-### UC-02: Report Live Elevator Telemetry
-- **Preconditions:** `UC-01` completed.
-- **Main Flow:** Simulator sends `ElevatorState` JSON to `update_state_json()` → bridge validates elevator ID and fields → allocator updates its internal model.
-- **Alternative / Error Flow:** Unconfigured bridge → raises `AllocationError`; unknown `elevator_id` → raises `ContractValidationError`.
-
-### UC-03: Dispatch Destination Call & Receive Assignment
-- **Preconditions:** `UC-01` completed.
-- **Main Flow:** Simulator sends `Request` JSON to `allocate_json()` → bridge validates request → allocator returns `Response` → bridge re-validates response eligibility → simulator records `ASSIGN`, `PICKUP`, `DROPOFF` events.
-- **Alternative / Error Flow:** Allocator returns an elevator that does not serve `src` or `dst` → bridge raises `ContractValidationError`.
-
-```mermaid
-flowchart TD
-    Sim([Simulator]) --> UC1["UC-01: Configure Building"]
-    Sim --> UC2["UC-02: Send ElevatorState"]
-    Sim --> UC3["UC-03: Dispatch Request"]
-    UC1 --> Alloc([Allocator])
-    UC2 --> Alloc
-    UC3 --> Alloc
-```
+- **Runtime:** Python 3.12 (`uv`), FastAPI / Uvicorn, Pydantic v2, Docker Compose (`dev` & `prod` profiles).
+- **Zero-Coupling Boundaries:**
+  - `contract` and `allocator` core have zero HTTP, FastAPI, or GUI imports.
+  - `api` has zero GUI imports.
+  - `gui/static` has zero external CDN dependencies (offline-ready self-contained HTML/CSS/JS).
 
 ---
 
-## 6. Requirements Traceability Matrix
+## 3. Functional Requirements
 
-| Req ID | Use Case | Design Ref (SDD) | Test Case (STD) |
+| ID | Requirement | Implementing Module(s) | Status |
 |---|---|---|---|
-| FR-1 | UC-01 | SDD §2.1 (`contract`) | TC-03, TC-04, TC-13 |
-| FR-2 | UC-01, UC-03 | SDD §2.1 (`contract`) | TC-05..TC-12 |
-| FR-3 | UC-01, UC-02, UC-03 | SDD §2.2 (`api`) | TC-14, TC-15 |
-| FR-4 | UC-03 | SDD §2.2, §2.3 | TC-12, TC-15, TC-17 |
-| FR-5 | UC-03 | SDD §2.4 (`simulator`) | TC-13, TC-15 |
-| NFR-1 | UC-01..03 | SDD §2.2, ADR-02 | TC-14, TC-15 |
-| NFR-3 | All | SDD §5 (Deployment) | TC-01, TC-02 |
-| NFR-4 | UC-01..03 | SDD §2.1, §2.2 | TC-04..TC-12, TC-16, TC-17 |
+| **FR-1: Canonical Schema & Validation** | Parse and strictly validate `BuildingConfig`, `RequestsPayload`, `ElevatorState`, `SimulationOutput`, and `OutputEventRow` against [elevator-contract.schema.json](file:///Users/jonathantzfania/Desktop/smart-elevator-system/src/smart_elevator/contract/elevator-contract.schema.json) and enforce all 8 semantic validation rules (`Rule 1`–`Rule 8`). Reject booleans where numbers are expected, non-finite floats, and unknown properties. | `src/smart_elevator/contract/models.py`, `validator.py` | Implemented |
+| **FR-2: Deterministic CSV I/O & Metrics** | Round-trip `requests.csv` (auto-sorted by `request_time`) and `output.csv` (`assign`, `pickup`, `dropoff`, optional `unboarded`), and compute aggregate metrics (`avg_wait_time_s`, `avg_transit_time_s`, `avg_total_time_s`, `max_wait_time_s`, `max_total_time_s`, `throughput_req_per_min`, `total_requests`, `completed_requests`, `unboarded_requests`). | `src/smart_elevator/contract/csv_io.py`, `metrics.py` | Implemented |
+| **FR-3: Synthetic Traffic Generation** | Generate reproducible passenger `RequestsPayload` and CSV files from a `BuildingConfig` given `seed`, `duration_s`, `arrival_mode` (`uniform` or `poisson`), `request_count`, and `lobby_ratio`. Guarantee Rule 6 (`src != dst`, ≥1 elevator serves both floors). Provide CLI (`python -m smart_elevator.generator`). | `src/smart_elevator/generator/engine.py`, `options.py`, `__main__.py` | Implemented |
+| **FR-4: Continuous Kinematics & LOOK Simulation** | Simulate elevator motion with exact acceleration/max-speed/deceleration (`triangular` vs `trapezoidal`), door open/close times, boarding times (`min_s`, `mean_s`), and LOOK stop-insertion (`insert_look_stops`) for standard and express cars. | `src/smart_elevator/simulator/kinematics.py`, `car.py`, `engine.py` | Implemented |
+| **FR-5: Capacity Enforcement & Retry Handling** | Enforce `max_persons` and `max_weight_kg` at boarding (`>= 1` heavy passenger allowed into an empty car via empty-car heavy guard), re-queue unboarded passengers with retry caps (`AllocationError` on overflow), and record `unboarded` events. | `src/smart_elevator/simulator/car.py`, `engine.py` | Implemented |
+| **FR-6: Pluggable Smart Allocation** | Provide `BaseAllocator` (`init`, `update_state`, `allocate`), built-in `smart_dd` (default), `fcfs`, and `scan` algorithms, `AlgorithmRegistry` with entry-point & drop-in `algorithms/` discovery, and a CLI benchmark runner (`python -m smart_elevator.allocator`). | `src/smart_elevator/allocator/base.py`, `registry.py`, `benchmark.py`, `algorithms/` | Implemented |
+| **FR-7: HTTP Allocator & Simulation API** | Expose `POST /api/v1/init`, `POST /api/v1/update_state`, `POST /api/v1/allocate`, `GET /api/v1/health`, `GET /api/v1/meta/buildings`, `GET /api/v1/meta/algorithms`, `POST /api/v1/validate`, `POST /api/v1/generate`, `POST /api/v1/simulate`, and `POST /api/v1/replay`, plus `RemoteAllocatorClient` with matching `AllocatorProtocol` semantics. | `src/smart_elevator/api/app.py`, `sessions.py`, `client.py`, `routes_*.py` | Implemented |
+| **FR-8: Interactive 3D Web Dashboard** | Provide a zero-CDN browser GUI to select or upload building configs, edit elevator/floor parameters with user-friendly error messages, generate/run simulations, compare algorithms side-by-side (`smart_dd` vs `fcfs`/`scan` or remote URL), and replay/scrub output logs in 3D. | `src/smart_elevator/gui/app.py`, `static/{index.html, styles.css, renderer3d.js, app.js}` | Implemented |
+
+---
+
+## 4. Semantic Validation Rules (`contract/validator.py`)
+
+| Rule | Description |
+|---|---|
+| **Rule 1** | Elevator IDs within a building must be unique. |
+| **Rule 2** | Every floor referenced by an elevator (`range` or `explicit`) must exist in `building.floors`. |
+| **Rule 3** | Each elevator's `initial_floor` must belong to its own served floor set. |
+| **Rule 4** | Floor `range.max >= range.min` (single-floor ranges allowed when equal). |
+| **Rule 5** | `boarding_time.min_s <= boarding_time.mean_s`. |
+| **Rule 6** | Every request must have `src_floor != dst_floor` and at least one elevator serving both `src_floor` and `dst_floor`. |
+| **Rule 7** | `building.lobby_floor` must exist in `building.floors`. |
+| **Rule 8** | Every `allocate()` response must match the request's `request_id` and select an eligible elevator serving both `src_floor` and `dst_floor`. |
+
+---
+
+## 5. Non-Functional Requirements
+
+| ID | Category | Requirement | Verification |
+|---|---|---|---|
+| **NFR-1** | **Determinism** | Identical inputs and seeds produce identical requests, allocations, kinematic timestamps, and metrics across in-process and remote HTTP execution. | Verified across `test_generator.py`, `test_engine.py`, `test_allocators.py`, `test_remote_client.py` |
+| **NFR-2** | **Session Isolation & Safety** | API session manager isolates concurrent `session_id` states, enforces capacity limits (`max_sessions`), and rejects malformed payloads with HTTP 400/404/422. | Verified in `tests/api/test_allocator_api.py` |
+| **NFR-3** | **Online Sensor Resilience** | Allocators tolerate omitted optional telemetry (`current_floor`, `direction`, `door_state`, `passengers_count`, `load_kg` set to `None`). | Verified in `test_allocators.py` & `test_allocator_api.py` |
+| **NFR-4** | **Package Decoupling** | Core packages (`contract`, `generator`, `simulator`, `allocator`) carry zero web/GUI dependencies; `api` carries zero GUI imports; `gui` uses zero external CDNs. | Verified by AST/import inspection tests in `contract`, `generator`, `simulator`, `allocator`, `api`, and `gui` |
+| **NFR-5** | **Performance & Efficiency** | `smart_dd` outperforms `fcfs` and `scan` on multi-car traffic benchmarks (e.g., `Ariel Tower`). | Verified in `test_smart_dd_beats_fcfs_and_scan_on_ariel_tower` |
