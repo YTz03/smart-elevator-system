@@ -25,4 +25,7 @@ RUN git config --system --add safe.directory /workspace
 
 WORKDIR /workspace
 
+COPY pyproject.toml uv.lock ./
+RUN UV_PROJECT_ENVIRONMENT=/opt/uv/venv UV_LINK_MODE=copy uv sync --frozen --no-install-project
+
 CMD ["sleep", "infinity"]

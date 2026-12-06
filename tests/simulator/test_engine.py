@@ -230,7 +230,20 @@ def test_rule6_and_rule8_failures_and_zero_http_gui_deps() -> None:
     with pytest.raises(ContractValidationError):
         SimulatorOptions(avg_person_weight_kg=0)
 
+    import ast
+    from pathlib import Path
+
     # Confirm travel_time_s importable and zero HTTP/GUI dependencies
     assert travel_time_s(0, ariel.building.elevators[0]) == 0.0
-    forbidden = {"fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter"}
-    assert forbidden.isdisjoint(set(sys.modules.keys()))
+    forbidden = ("fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter")
+    pkg_dir = Path(__file__).resolve().parents[2] / "src" / "smart_elevator" / "simulator"
+    for py_file in pkg_dir.rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+            assert all(not n.startswith(forbidden) for n in names)

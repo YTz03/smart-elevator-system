@@ -243,6 +243,18 @@ def test_fail_fast_diagnostics_and_zero_http_gui_dependencies() -> None:
     with pytest.raises(ContractValidationError, match="additional_bad_key"):
         parse_request({"request_id": "R1", "time_s": 0, "src": 0, "dst": 1, "additional_bad_key": 1})
 
-    forbidden = {"fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter"}
-    loaded = set(sys.modules.keys())
-    assert forbidden.isdisjoint(loaded)
+    import ast
+    from pathlib import Path
+
+    forbidden = ("fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter")
+    pkg_dir = Path(__file__).resolve().parents[2] / "src" / "smart_elevator" / "contract"
+    for py_file in pkg_dir.rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+            assert all(not n.startswith(forbidden) for n in names)

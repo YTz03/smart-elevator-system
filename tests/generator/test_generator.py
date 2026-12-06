@@ -179,5 +179,17 @@ def test_csv_export_round_trip_and_zero_http_gui_dependencies(tmp_path: Path) ->
     loaded = read_requests_csv(out_path, building=cfg.building)
     assert loaded == generated
 
-    forbidden = {"fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter"}
-    assert forbidden.isdisjoint(set(sys.modules.keys()))
+    import ast
+
+    forbidden = ("fastapi", "starlette", "uvicorn", "httpx", "http.server", "tkinter")
+    pkg_dir = Path(__file__).resolve().parents[2] / "src" / "smart_elevator" / "generator"
+    for py_file in pkg_dir.rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+            assert all(not n.startswith(forbidden) for n in names)
