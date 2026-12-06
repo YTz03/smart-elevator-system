@@ -1,14 +1,8 @@
 <!--
 Sync Impact Report
-- Version change: initial -> 1.0.0
-- Added principles:
-  - I. Strict Shared Contract Compliance (NON-NEGOTIABLE)
-  - II. Clean Component Isolation & Open API Boundary
-  - III. Docker-Only Execution Environment (NON-NEGOTIABLE)
-  - IV. Determinism & Exact Kinematics
-  - V. Component-by-Component Verification & Measurable Optimization
-- Added sections: Scope & Build Order, Component-by-Component Spec Kit Workflow, Governance
-- Follow-up TODOs: None
+- Version change: 1.0.0 -> 1.1.0
+- Modified sections: Component-by-Component Spec Kit Workflow (made /speckit-clarify and /speckit-analyze mandatory for every component)
+- Follow-up TODOs: Run /speckit-clarify on active feature 001-contract before /speckit-plan
 -->
 
 # Smart Elevator Allocation System Constitution
@@ -50,7 +44,7 @@ Every component MUST ship with automated `pytest` unit and integration tests ver
 ## Component-by-Component Spec Kit Workflow
 
 - **One Shared Constitution**: This single constitution governs the entire repository.
-- **Per-Component Cycle**: Each component follows `/speckit-specify` → `/speckit-clarify` *(optional)* → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` *(optional)* → `/speckit-implement`.
+- **Per-Component Cycle (ALL STEPS MANDATORY)**: Each component MUST execute all six phases in order: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`. Neither `/speckit-clarify` nor `/speckit-analyze` may be skipped.
 - **Component Gate**: All `pytest` tests for the active component MUST pass inside `smart-elevator-dev` before starting `/speckit-specify` for the next component.
 
 ## Governance
@@ -58,4 +52,4 @@ Every component MUST ship with automated `pytest` unit and integration tests ver
 - This constitution supersedes ad-hoc practices across all specifications, plans, tasks, and code reviews.
 - Amendments require updating `.specify/memory/constitution.md` with a Sync Impact Report comment and incrementing the semantic version (MAJOR for incompatible principle changes, MINOR for new principles or scope changes, PATCH for clarifications).
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-06
