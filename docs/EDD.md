@@ -95,3 +95,12 @@ SimulatorEngine          CarStateMachine          AllocatorProtocol / API
 ### 4.2 Error Handling & GUI Resilience
 - Contract validation errors return structured HTTP `422` / `400` responses; missing sessions return `404`.
 - The GUI translates Pydantic/Rule validation details into concise, human-readable inline messages (e.g., mismatched `initial_floor` vs floor range) so operators can fix edits without reading raw stack traces.
+
+
+---
+
+## ESP32 MicroPython Firmware (`esp32/`)
+
+- **`esp32/smart_dd.py` (`SmartDDAllocator`):** Mirrors every constant, kinematics formula (`_estimate_travel_s`), LOOK trajectory simulation (`_simulate_trajectory`), peak-regime detector (`_detect_peak_regime`), and sector ranker (`_sector_target_rank`) of `src/smart_elevator/allocator/algorithms/smart_dd.py` using plain dicts and lists for MicroPython RAM compatibility.
+- **`esp32/main.py` (`start_softap`, `handle_request`, `serve`):** Reads HTTP/1.1 requests over raw TCP sockets, routes `/health` and `/api/allocator/sessions/*` to `SmartDDAllocator`, returns JSON responses, and calls `gc.collect()` after every request.
+- **`esp32/flash.ps1`:** Enters MicroPython Raw REPL (`Ctrl-A`), clears stale files (preserving `boot.py`), writes `smart_dd.py` and `main.py` in base64 chunks, and triggers a soft reboot (`Ctrl-D`).

@@ -69,3 +69,11 @@ The **Smart Elevator System** is an extensible, deterministic discrete-event ele
 | **NFR-3** | **Online Sensor Resilience** | Allocators tolerate omitted optional telemetry (`current_floor`, `direction`, `door_state`, `passengers_count`, `load_kg` set to `None`). | Verified in `test_allocators.py` & `test_allocator_api.py` |
 | **NFR-4** | **Package Decoupling** | Core packages (`contract`, `generator`, `simulator`, `allocator`) carry zero web/GUI dependencies; `api` carries zero GUI imports; `gui` uses zero external CDNs. | Verified by AST/import inspection tests in `contract`, `generator`, `simulator`, `allocator`, `api`, and `gui` |
 | **NFR-5** | **Performance & Efficiency** | `smart_dd` outperforms `fcfs` and `scan` on multi-car traffic benchmarks (e.g., `Ariel Tower`). | Verified in `test_smart_dd_beats_fcfs_and_scan_on_ariel_tower` |
+
+
+---
+
+## ESP32 Hardware Edge Allocator Scope
+
+- **FR-ESP-1 (Must):** The `smart_dd` allocation algorithm shall run standalone on an **ESP32-C6 (MicroPython)** device (`esp32/smart_dd.py` + `esp32/main.py`) hosting a private Wi-Fi Access Point (`SmartElevator-ESP32`, `192.168.4.1:8000`) and exposing the `RemoteAllocatorClient` HTTP/JSON endpoints (`/health`, `/api/allocator/sessions`, `/init`, `/update_state`, `/allocate`, `DELETE`).
+- **NFR-ESP-1 (Must):** Decisions produced by `esp32/smart_dd.py` shall be **100% identical** to `src/smart_elevator/allocator/algorithms/smart_dd.py` on identical seeded workloads (verified by `tests/allocator/test_esp32_parity.py`).

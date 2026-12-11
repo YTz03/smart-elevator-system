@@ -37,3 +37,11 @@ The test suite uses `pytest` inside the project `uv` environment (`docker compos
 3. **Interactive & Remote Verification:**
    - Benchmark CLI (`uv run python -m smart_elevator.allocator`) verifies `smart_dd` vs `fcfs` and `scan`.
    - GUI manual/E2E verification covers building preset editing, friendly validation error display, side-by-side comparison mode, and 3D replay scrubbing.
+
+
+---
+
+## ESP32 Parity & Hardware Verification
+
+- **Automated Parity Test (`tests/allocator/test_esp32_parity.py`):** Runs `esp32/smart_dd.py` and `src/smart_elevator/allocator/algorithms/smart_dd.py` side-by-side inside `BuildingSimulator` on `data/example.config.json` and asserts 100% identical `OutputCsvRow` outputs.
+- **Manual Wi-Fi Hardware Checklist:** Flash via `.\esp32\flash.ps1` → power from USB-C charger → connect PC Wi-Fi to `SmartElevator-ESP32` (`elevator123`) → verify `GET http://192.168.4.1:8000/health` → run via **Remote Allocators (Classmate / ESP32)** at `http://localhost:8001/`.

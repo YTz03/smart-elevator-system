@@ -39,3 +39,12 @@
 
 ### 1.7 GUI (`tests/gui/` — 3 Tests)
 - [test_gui.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/gui/test_gui.py) (`3`): `test_gui_routes_static_assets_and_zero_cdn_dependencies`, `test_gui_app_preserves_api_docs_simulation_and_replay`, `test_core_and_api_packages_have_zero_gui_imports`
+
+
+---
+
+## ESP32 Parity Test Specification
+
+| ID | Test File | Test Function | Sent To | Expected Output | Status |
+|---|---|---|---|---|---|
+| TC-ESP-01 | `tests/allocator/test_esp32_parity.py` | `test_esp32_smart_dd_matches_pc_smart_dd_identically` | `esp32/smart_dd.py` vs `SmartDestinationDispatchAllocator` | 100% identical `OutputCsvRow` sequence on `example.config.json` | PASS |

@@ -75,3 +75,19 @@ gui (FastAPI static mount + 3D WebGL/Canvas client)
 | **ADR-03** | **Drop-in Algorithm Registry (`registry.py`)** | Automatically discovers any `BaseAllocator` subclass added to `allocator/algorithms/` or registered via entry points without modifying core router/UI code. |
 | **ADR-04** | **Session-Isolated HTTP Allocator + `RemoteAllocatorClient`** | Allows external teams or remote microservices to compete against built-in allocators inside the exact same simulator loop and metrics pipeline. |
 | **ADR-05** | **Zero-CDN Self-Contained Web GUI** | Ensures the visualization dashboard loads reliably offline and inside air-gapped Docker containers with no external JS/CSS dependencies. |
+
+
+---
+
+## ESP32 Edge Deployment Architecture (`esp32/`)
+
+The `esp32/` package provides a zero-dependency MicroPython deployment node for the ESP32-C6:
+- **`esp32/smart_dd.py`:** Pure-MicroPython port of `SmartDestinationDispatchAllocator` operating on raw `CONTRACT.md` JSON `dict`s (`math` stdlib only).
+- **`esp32/main.py`:** Starts a private SoftAP Wi-Fi network (`SmartElevator-ESP32`, IP `192.168.4.1`) and runs a lightweight `socket` HTTP/1.1 JSON server on port `8000` compatible with `smart_elevator.api.RemoteAllocatorClient`.
+- **`esp32/flash.ps1`:** One-command Windows PowerShell uploader auto-detecting `VID_303A` ESP32 devices.
+
+```mermaid
+flowchart LR
+    PC["PC Simulator / 3D GUI (localhost:8001)"] -- "Wi-Fi SoftAP (192.168.4.1:8000) HTTP/JSON" --> ESP["ESP32-C6 (esp32/main.py + esp32/smart_dd.py)"]
+    ESP -- "Response JSON (elevator_id)" --> PC
+```
