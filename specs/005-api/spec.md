@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Thin decoupled gateway exposing Allocator-as-a-Service (init, update_state, allocate) over the shared CONTRACT.md interface, a pluggable remote allocator client adapter for the simulator, and simulation/generation/replay endpoints for dashboards and external clients"
 

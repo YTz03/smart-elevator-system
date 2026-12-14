@@ -1,13 +1,13 @@
 # Software Test Description (STD)
 ## Smart Elevator System
 
-**Version:** 2.0  
-**Test Suite Result:** **67 / 67 Passing** (`0.95s` via `docker compose exec -T dev uv run pytest -v`)  
+**Version:** 3.0  
+**Test Suite Result:** **73 / 73 Passing** (`2.48s` via `docker compose exec -T dev uv run pytest -q`)  
 **Test Plan:** [STP.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/STP.md)
 
 ---
 
-## 1. Test Inventory by Component (`14` Test Files, `67` Tests)
+## 1. Test Inventory by Component (`17` Test Files, `73` Tests)
 
 ### 1.1 Smoke (`tests/test_smoke.py` — 2 Tests)
 - `test_subpackages_importable`
@@ -27,8 +27,8 @@
 - [test_kinematics.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/simulator/test_kinematics.py) (`2`): `test_travel_time_triangular_and_trapezoidal`, `test_position_at_time_symmetry_and_bounds`
 - [test_look_car.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/simulator/test_look_car.py) (`3`): `test_look_inserts_4_to_5_while_moving_2_to_3`, `test_look_reverses_without_visiting_building_extremes`, `test_express_car_mid_transit_reports_building_floor_and_served_queue`
 
-### 1.5 Allocator (`tests/allocator/` — 11 Tests)
-- [test_allocators.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/allocator/test_allocators.py) (`6`): `test_rule8_none_sensors_bursts_and_all_full_fallback` (parametrized across `FCFSAllocator`, `SCANAllocator`, `SmartDestinationDispatchAllocator`), `test_smart_dd_invalid_options_and_determinism`, `test_smart_dd_beats_fcfs_and_scan_on_ariel_tower`, `test_core_allocators_have_zero_simulator_http_gui_imports`
+### 1.5 Allocator (`tests/allocator/` — 14 Tests)
+- [test_allocators.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/allocator/test_allocators.py) (`9`): `test_rule8_none_sensors_bursts_and_all_full_fallback` (parametrized across `FCFSAllocator`, `SCANAllocator`, `SmartDestinationDispatchAllocator`), `test_smart_dd_invalid_options_and_determinism`, `test_smart_dd_accurate_trajectory_model_and_idle_split`, `test_smart_dd_burst_capacity_awareness_prevents_herding`, `test_smart_dd_beats_baselines_across_traffic_regimes`, `test_smart_dd_beats_fcfs_and_scan_on_ariel_tower`, `test_core_allocators_have_zero_simulator_http_gui_imports`
 - [test_benchmark_and_cli.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/allocator/test_benchmark_and_cli.py) (`2`): `test_run_benchmark_default_and_table_formatting`, `test_cli_default_all_requests_and_error`
 - [test_registry.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/allocator/test_registry.py) (`3`): `test_default_algorithm_and_builtins`, `test_algorithms_dir_auto_discovers_drop_in_files`, `test_custom_registration_and_plugin_discovery`
 
@@ -39,3 +39,6 @@
 
 ### 1.7 GUI (`tests/gui/` — 3 Tests)
 - [test_gui.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/gui/test_gui.py) (`3`): `test_gui_routes_static_assets_and_zero_cdn_dependencies`, `test_gui_app_preserves_api_docs_simulation_and_replay`, `test_core_and_api_packages_have_zero_gui_imports`
+
+### 1.8 ESP32 Edge (`tests/esp32/` — 3 Tests)
+- [test_esp32_allocator.py](file:///Users/jonathantzfania/Desktop/smart-elevator-system/tests/esp32/test_esp32_allocator.py) (`3`): `test_esp32_smart_dd_has_zero_third_party_imports`, `test_esp32_smart_dd_exact_parity_with_pc_allocator`, `test_esp32_http_server_end_to_end_with_remote_allocator_client`

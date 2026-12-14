@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.esp-venv/
 .env
 *.log
 .pytest_cache/

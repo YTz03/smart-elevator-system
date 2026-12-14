@@ -35,8 +35,8 @@ description: "Task list for Allocation Algorithms & Benchmark Suite (004-allocat
 
 **Independent Test**: Verify Rule 8 compliance, `None`-safe telemetry, rapid burst updates, and deterministic behavior across `Ariel Tower` and standard buildings.
 
-- [X] T003 [P] [US1] Implement `FCFSAllocator` (`ALGORITHM_KEY = "fcfs"`, shortest-queue + distance tie-break + immediate internal queue update) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/fcfs.py` (depends on T002)
-- [X] T004 [P] [US1] Implement `SCANAllocator` (`ALGORITHM_KEY = "scan"`, directional sweep distance + immediate LOOK internal queue update) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/scan.py` (depends on T002)
+- [X] T003 [P] [US1] Implement `FCFSAllocator` (`ALGORITHM_KEY = "fcfs"`, shortest-queue + distance tie-break + immediate internal queue update) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/algorithms/fcfs.py` (depends on T002)
+- [X] T004 [P] [US1] Implement `SCANAllocator` (`ALGORITHM_KEY = "scan"`, directional sweep distance + immediate LOOK internal queue update) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/algorithms/scan.py` (depends on T002)
 
 **Checkpoint**: Baselines ready.
 
@@ -48,7 +48,7 @@ description: "Task list for Allocation Algorithms & Benchmark Suite (004-allocat
 
 **Independent Test**: Run `SmartDestinationDispatchAllocator` against `FCFSAllocator` and `SCANAllocator` in `003-simulator` and verify lower average `DROPOFF - ASSIGN`.
 
-- [X] T005 [US2] Implement `SmartDestinationDispatchAllocator` (`ALGORITHM_KEY = "smart_dd"`, citing `SmartDestinationDispatchAllocator.full_capacity_penalty_s`, `SmartDestinationDispatchAllocator.load_pressure_threshold`, `SmartDestinationDispatchAllocator.load_pressure_weight_s`, `SmartDestinationDispatchAllocator.assumed_person_weight_kg`) with Trajectory Insertion Cost scoring (local exact kinematics, LOOK route insertion, marginal delay to existing stops, capacity & load penalties) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/smart_dd.py` (depends on T002)
+- [X] T005 [US2] Implement `SmartDestinationDispatchAllocator` (`ALGORITHM_KEY = "smart_dd"`, citing `SmartDestinationDispatchAllocator.full_capacity_penalty_s`, `SmartDestinationDispatchAllocator.load_pressure_threshold`, `SmartDestinationDispatchAllocator.load_pressure_weight_s`, `SmartDestinationDispatchAllocator.assumed_person_weight_kg`) with Trajectory Insertion Cost scoring (local exact kinematics, LOOK route insertion, marginal delay to existing stops, capacity & load penalties) per `specs/004-allocator/data-model.md` in `src/smart_elevator/allocator/algorithms/smart_dd.py` (depends on T002)
 - [X] T006 [US2] Add unit & simulator-backed tests for `FCFSAllocator`, `SCANAllocator`, and `SmartDestinationDispatchAllocator` (Rule 8, zoned/express `Ariel Tower`, `None` sensors, rapid bursts without `update_state`, all-cars-full fallback, uninitialized `AllocationError`, determinism, Smart DD beating baselines on `DROPOFF - ASSIGN`, zero HTTP/GUI/simulator imports in core allocators) in `tests/allocator/test_allocators.py` (depends on T003, T004, T005)
 
 **Checkpoint**: Smart DD and all pure allocators independently verified.
@@ -74,3 +74,11 @@ description: "Task list for Allocation Algorithms & Benchmark Suite (004-allocat
 ## Phase 6: Verification (Docker Gate)
 
 - [X] T012 Run `uv run pytest -v`, `uv run ruff check src/smart_elevator/allocator tests/allocator`, and CLI smoke benchmarks (default `smart_dd` and `--all`) inside `smart-elevator-dev` Docker container per `specs/004-allocator/quickstart.md` (depends on T006, T010, T011)
+
+---
+
+## Phase 7: Optimality Audit & v3 Enhancements (2026-12-09)
+
+- [X] T013 Upgrade `SmartDestinationDispatchAllocator` in `src/smart_elevator/allocator/algorithms/smart_dd.py` with passenger-level `_waiting`/`_onboard_dsts` reconciliation, multi-wave LOOK trajectory simulation (`_simulate_trajectory`), `marginal_delay_weight` + `makespan_weight`, adaptive up/down-peak sectoring, and exclusive-floor scarcity
+- [X] T014 Add trajectory-model accuracy, 30-passenger burst capacity (with and without `persons` telemetry), and 5-regime held-out optimality tests in `tests/allocator/test_allocators.py`
+- [X] T015 Verify 70/70 pytest tests, `ruff check`, and 14-scenario 10-seed held-out benchmarks (`-12.5%` vs `fcfs`, `-23.7%` vs `scan`, 14/14 wins)

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Building physics and discrete-event elevator simulator conforming to CONTRACT.md: exact symmetric kinematics, door open/close timings, seeded normal boarding times, capacity limits with full-elevator re-requests, live ElevatorState updates, and output.csv + metrics generation"
 
