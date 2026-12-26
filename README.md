@@ -37,6 +37,12 @@ Given a multi-story building with a set of (smart) elevators, we want to optimiz
 
 ---
 
+## Conclusion & Results
+
+Across all 14 held-out multi-seed scenarios, `smart_dd` v3 wins **14/14**, cutting average end-to-end journey time by **12.5%** vs `fcfs` and **23.7%** vs `scan`, while the zero-dependency MicroPython port on **ESP32-C6-WROOM-1** achieves **100% allocation parity** over its built-in Wi-Fi Hotspot (`http://192.168.4.1`). For the full Ex3 ToDo #1–#12 checklist, results summary, takeaways, and future work, see [docs/CONCLUSION.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/CONCLUSION.md).
+
+---
+
 ## Quick Start — Docker (macOS / Linux / Windows)
 
 1. Start **Docker Desktop** and wait until it is running.
@@ -143,7 +149,8 @@ smart-elevator-system/
 │   ├── SDD.md                     # Software Design Description & ADRs (ADR-01..ADR-07)
 │   ├── EDD.md                     # Engineering Design Document (Kinematics, API, ESP32)
 │   ├── STP.md                     # Software Test Plan
-│   └── STD.md                     # Software Test Description (17 files, 73 tests)
+│   ├── STD.md                     # Software Test Description (17 files, 73 tests)
+│   └── CONCLUSION.md              # Assignment conclusion, Ex3 checklist & final results
 ├── specs/                         # Spec-Kit artifacts (001-contract .. 007-esp32-edge)
 ├── src/smart_elevator/
 │   ├── contract/                  # Schema, Pydantic models, 8 rules, CSV I/O, metrics

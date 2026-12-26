@@ -3,7 +3,7 @@
 
 **Version:** 3.0  
 **Status:** Implemented & Hardware-Verified Architecture  
-**Related Docs:** [SRS.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/SRS.md) | [EDD.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/EDD.md) | [ALGORITHM.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/ALGORITHM.md)
+**Related Docs:** [SRS.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/SRS.md) | [EDD.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/EDD.md) | [ALGORITHM.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/ALGORITHM.md) | [CONCLUSION.md](file:///Users/jonathantzfania/Desktop/smart-elevator-system/docs/CONCLUSION.md)
 
 ---
 
@@ -73,7 +73,79 @@ gui (FastAPI static mount + HiDPI 3D Canvas client)
 
 ---
 
-## 3. Architecture Decision Records (ADRs)
+## 3. Low-Level Design: Main Classes, Public Methods & Parameters
+
+### 3.1 `contract` (`models.py`, `validator.py`, `csv_io.py`, `metrics.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| `SimulationConfig(seed, building)` | Root validated simulation configuration dataclass/Pydantic model. |
+| `Building(name, floors, elevators, address=None, metadata=None)` | `all_floors() -> set[int]`, `get_elevator(elevator_id: int) -> Elevator`, `eligible_elevators(src: int, dst: int) -> list[Elevator]` |
+| `Elevator(id, floors, initial_floor, max_weight_kg, max_persons, door_open_s, door_close_s, max_speed_floors_per_s, acceleration_floors_per_s2, boarding_time_s)` | `served_floors() -> set[int]`, `serves(src: int, dst: int) -> bool` |
+| `Request(request_id, time_s, src, dst)` | Immutable destination-dispatch passenger request. |
+| `Response(request_id, elevator_id)` | Immutable allocator assignment response. |
+| `ElevatorState(elevator_id, time_s, floor, queue, persons=None, load_kg=None)` | Online telemetry snapshot sent before allocation. |
+| `OutputCsvRow(request_id, time_s, src, dst, elevator_id, event, floor)` | Canonical `output.csv` event row (`ASSIGN`, `PICKUP`, `DROPOFF`). |
+| Validators | `parse_simulation_config(raw)`, `parse_request(raw, building=None)`, `parse_response(raw, request=None, building=None)`, `parse_elevator_state(raw, building=None)`, `parse_output_csv_row(raw)`, `validate_request_for_building(request, building)`, `validate_response_for_request(response, request, building)`, `validate_elevator_state_for_building(state, building)` |
+| CSV I/O & Metrics | `read_requests_csv(path_or_stream, building=None)`, `write_requests_csv(requests, path_or_stream, building=None)`, `read_output_csv(path_or_stream)`, `write_output_csv(rows, path_or_stream)`, `compute_metrics(rows) -> SimulationMetrics` |
+
+### 3.2 `generator` (`options.py`, `engine.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| `GeneratorOptions(num_requests=None, duration_s=20.0, arrival_mode="uniform", default_cap=100, default_fallback_count=50, lobby_ratio=0.5, lobby_depart_ratio=0.6)` | Configuration container for deterministic traffic generation. |
+| `generate_requests(config: SimulationConfig, options: GeneratorOptions \| None = None) -> list[Request]` | Generates Rule-6-compliant `Request` list from `config.seed`. |
+| `generate_requests_to_csv(config: SimulationConfig, destination, options: GeneratorOptions \| None = None) -> list[Request]` | Generates requests and writes sorted `requests.csv` to `destination`. |
+
+### 3.3 `simulator` (`kinematics.py`, `car.py`, `options.py`, `engine.py`, `protocol.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| Kinematics helpers | `travel_time_s(distance_floors: int \| float, elevator: Elevator) -> float`, `position_at_time(start_floor: int \| float, target_floor: int \| float, elapsed_s: float, elevator: Elevator) -> float` |
+| `ElevatorCar(spec: Elevator)` | `next_target() -> int \| None`, `floor_at(time_s: float, building_floors: set[int]) -> int`, `projected_queue() -> list[int]`, `to_elevator_state(time_s: float, building_floors: set[int]) -> ElevatorState` |
+| Capacity helper | `can_board(onboard, passenger, spec) -> bool` |
+| `SimulatorOptions(avg_person_weight_kg=75.0, weight_spread_ratio=0.5, max_re_requests_per_passenger=20)` | Controls passenger weight sampling and retry safety cap. |
+| `BuildingSimulator(config: SimulationConfig, allocator: AllocatorProtocol, options: SimulatorOptions \| None = None)` | `run(requests: Iterable[Request]) -> SimulationResult`, `run_to_csv(requests: Iterable[Request], destination) -> SimulationResult` |
+| `AllocatorProtocol` & `ValidatingAllocatorAdapter(allocator)` | `init(config: SimulationConfig) -> None`, `update_state(state: ElevatorState) -> None`, `allocate(request: Request) -> Response` |
+
+### 3.4 `allocator` (`base.py`, `algorithms/*.py`, `registry.py`, `benchmark.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| `BaseAllocator` | `init(config: SimulationConfig) -> None`, `update_state(state: ElevatorState) -> None`, `allocate(request: Request) -> Response` |
+| `FCFSAllocator()` | Baseline shortest-queue + distance tie-break allocator. |
+| `SCANAllocator()` | Baseline directional sweep heuristic allocator. |
+| `SmartDestinationDispatchAllocator(full_capacity_penalty_s=500.0, load_pressure_threshold=0.7, load_pressure_weight_s=15.0, assumed_person_weight_kg=75.0, marginal_delay_weight=0.40, makespan_weight=0.35, up_peak_sector_penalty_s=300.0, down_peak_sector_penalty_s=300.0, zone_scarcity_weight_s=12.0, weight_safety_factor=1.05)` | Optimized multi-wave LOOK trajectory destination-dispatch allocator (`smart_dd` v3). |
+| `AlgorithmRegistry(include_builtins=True, auto_discover=True, algorithms_dir=None)` | `register(key, factory, display_name=None)`, `get(key="smart_dd")`, `create(key="smart_dd")`, `list_entries()` |
+| Benchmark helpers | `run_benchmark(config, requests, *, algorithms=None, plugins_dir=None, simulator_options=None) -> list[BenchmarkEntry]`, `format_benchmark_table(entries) -> str` |
+
+### 3.5 `api` (`app.py`, `sessions.py`, `client.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| `create_app(*, plugins_dir=None, preset_path=None, max_sessions=128, session_ttl_s=1800.0, remote_client_factory=None) -> FastAPI` | Constructs FastAPI gateway app with CORS and modular routers. |
+| `SessionManager(plugins_dir=None, max_sessions=128, session_ttl_s=1800.0, clock=time.monotonic)` | `active_count() -> int`, `create_session(algorithm="smart_dd")`, `get_session(session_id)`, `init_session(session_id, config)`, `update_state(session_id, state)`, `allocate(session_id, request) -> Response`, `delete_session(session_id)` |
+| `RemoteAllocatorClient(base_url, *, algorithm="smart_dd", timeout_s=10.0, http_client=None)` | `init(config)`, `update_state(state)`, `allocate(request) -> Response`, `close()` |
+
+### 3.6 `gui` (`app.py`)
+
+| Function | Signature & Responsibility |
+|---|---|
+| `mount_gui(application: FastAPI) -> FastAPI` | Mounts zero-CDN HiDPI 3D Canvas dashboard static assets at `/`. |
+| `create_gui_app(*, plugins_dir=None, preset_path=None, max_sessions=128, session_ttl_s=1800.0, remote_client_factory=None) -> FastAPI` | Creates the combined API + 3D GUI FastAPI application. |
+
+### 3.7 `esp32` (`smart_dd_esp.py`, `http_server.py`, `main.py`)
+
+| Class / Function | Public Methods & Parameters |
+|---|---|
+| `SmartDDEspAllocator(...)` | `init(config_dict: dict) -> None`, `update_state(state_dict: dict) -> None`, `allocate(req_dict: dict) -> dict` |
+| `AllocatorServiceState` | `create_session() -> str`, `get_session(sid: str)`, `delete_session(sid: str)` |
+| HTTP server helpers | `create_server_socket(host="0.0.0.0", port=80)`, `serve_forever(sock, stop_flag=None)`, `run_server(host="0.0.0.0", port=80)` |
+| Boot entrypoint | `start_hotspot()`, `main()` |
+
+---
+
+## 4. Architecture Decision Records (ADRs)
 
 | ID | Decision | Rationale |
 |---|---|---|
